@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVG 表情包工坊 · 聊天气泡与贴纸生成器</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="24" height="24">
+          <circle cx="9.5" cy="16" r="6" fill="#C4B5FD" stroke="#6D28D9" stroke-width="1.6"/>
+          <rect x="17" y="9" width="12.5" height="14" rx="5" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.6"/>
+          <circle cx="21" cy="16" r="1.2" fill="#6D28D9"/>
+          <circle cx="25.5" cy="16" r="1.2" fill="#6D28D9"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SVG 表情包工坊</h1>
+        <p class="subtitle">纯矢量实时生成 · 本地零上传 · 支持一键复制进微信</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="mode-switch" role="tablist" aria-label="工作模式">
+        <button type="button" class="mode-btn active" data-mode="single" role="tab" aria-selected="true">单张精调</button>
+        <button type="button" class="mode-btn" data-mode="batch" role="tab" aria-selected="false">批量连产</button>
+      </div>
+      <button type="button" id="toggleRefBtn" class="ghost-btn" title="对照 Downloads 中的原版截图">对比原版截图</button>
+    </div>
+  </header>
+
+  <!-- Reference comparison drawer (collapsed by default) -->
+  <section id="refBanner" class="ref-banner hidden" aria-label="原版参考素材">
+    <div class="ref-inner">
+      <div class="ref-item">
+        <span class="ref-tag">你的默认头像 (1080×1080)</span>
+        <img id="refAvatarImg" alt="默认头像" />
+      </div>
+      <div class="ref-item">
+        <span class="ref-tag">原版参考表情包 (又这么晚)</span>
+        <img src="assets/sticker-reference.jpg" alt="参考表情包截图" />
+      </div>
+      <div class="ref-note">
+        <strong>1:1 矢量重构说明：</strong>已精确提取参考图的 <code>#F0F0F2</code> 微信底色、<code>rx=25</code> 大圆角白气泡与圆形头像比例，打开即用，并支持高清 1x–4x PNG 与矢量 SVG 导出。
+      </div>
+      <button type="button" id="closeRefBtn" class="icon-close" aria-label="关闭参考栏">✕</button>
+    </div>
+  </section>
+
+  <!-- Single Sticker Workbench -->
+  <main id="singleWorkspace" class="workspace">
+    <!-- Left Column: Live Preview & Export -->
+    <section class="preview-column">
+      <div class="card preview-card">
+        <div class="preview-toolbar">
+          <div class="stage-tabs" role="group" aria-label="预览舞台背景">
+            <button type="button" class="stage-btn active" data-stage="wechat-light">微信浅底</button>
+            <button type="button" class="stage-btn" data-stage="checker">透明棋盘</button>
+            <button type="button" class="stage-btn" data-stage="wechat-dark">夜间模式</button>
+          </div>
+          <span id="svgMetrics" class="metrics-pill">SVG 0 × 0 px</span>
+        </div>
+
+        <div id="previewStage" class="preview-stage stage-wechat-light" title="支持直接拖入本地头像图片，或 Ctrl+V 粘贴图片">
+          <div id="svgMount" class="svg-mount"></div>
+          <div class="drop-overlay">松开鼠标替换头像</div>
+        </div>
+
+        <div class="export-panel">
+          <div class="export-primary-row">
+            <button type="button" id="copyPngBtn" class="primary-btn">
+              <span>📋 复制表情包（可直接微信 Ctrl+V）</span>
+            </button>
+            <div class="scale-picker" title="PNG 导出清晰度倍率">
+              <label for="exportScale">倍率</label>
+              <select id="exportScale">
+                <option value="1">1x</option>
+                <option value="2" selected>2x</option>
+                <option value="3">3x</option>
+                <option value="4">4x</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="export-secondary-row">
+            <button type="button" id="downloadPngBtn" class="secondary-btn">⬇ 下载高清 PNG</button>
+            <button type="button" id="downloadSvgBtn" class="secondary-btn">⬇ 下载 SVG 矢量</button>
+            <button type="button" id="copySvgBtn" class="secondary-btn">&lt;/&gt; 复制 SVG 代码</button>
+          </div>
+        </div>
+
+        <details class="svg-code-drawer">
+          <summary>查看实时生成的 SVG 源码（含自包含内嵌头像）</summary>
+          <pre id="svgCodePreview" class="code-box"></pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- Right Column: Controls -->
+    <section class="controls-column">
+      <!-- 1. Presets -->
+      <div class="card control-section">
+        <div class="section-header">
+          <h2>1. 风格模板一键切换</h2>
+          <button type="button" id="resetBtn" class="text-link">恢复原版默认</button>
+        </div>
+        <div id="presetGrid" class="preset-grid"></div>
+      </div>
+
+      <!-- 2. Text & Phrase Library -->
+      <div class="card control-section">
+        <div class="section-header">
+          <h2>2. 气泡文案</h2>
+          <span class="hint">回车可手动换行</span>
+        </div>
+        <div class="field">
+          <label for="mainTextInput">主气泡文字</label>
+          <textarea id="mainTextInput" rows="2" placeholder="输入表情包台词，例如：又这么晚"></textarea>
+        </div>
+        <div id="subTextField" class="field hidden">
+          <label for="subTextInput">第二条气泡文字（双气泡模式）</label>
+          <textarea id="subTextInput" rows="2" placeholder="例如：马上去睡了"></textarea>
+        </div>
+
+        <div class="phrase-library">
+          <div id="phraseCategoryTabs" class="chip-tabs"></div>
+          <div id="phraseChips" class="phrase-chips"></div>
+        </div>
+      </div>
+
+      <!-- 3. Avatar Studio -->
+      <div class="card control-section">
+        <div class="section-header">
+          <h2>3. 头像素材与裁剪</h2>
+          <span class="hint">支持拖拽或 Ctrl+V 贴图</span>
+        </div>
+
+        <div class="avatar-slots-row">
+          <div id="avatarSlots" class="avatar-slots"></div>
+          <label class="upload-avatar-btn" for="avatarUploadInput">
+            <span>＋ 上传头像</span>
+            <input id="avatarUploadInput" type="file" accept="image/*" hidden />
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="avatarShape">头像形状</label>
+            <select id="avatarShape">
+              <option value="circle">正圆</option>
+              <option value="squircle">微信圆角</option>
+              <option value="square">微圆方</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="avatarBorder">头像描边</label>
+            <select id="avatarBorder">
+              <option value="none">无描边</option>
+              <option value="white">纯白细边</option>
+              <option value="lavender">糖果渐变环</option>
+              <option value="dark">浅灰描边</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="avatarSize">大小 <span id="avatarSizeVal">98</span>px</label>
+            <input id="avatarSize" type="range" min="64" max="150" step="2" />
+          </div>
+        </div>
+
+        <details class="sub-drawer">
+          <summary>头像局部放大与中心微调</summary>
+          <div class="grid-3 drawer-body">
+            <div class="field">
+              <label for="avatarZoom">缩放 <span id="avatarZoomVal">1.0</span>x</label>
+              <input id="avatarZoom" type="range" min="1" max="2.2" step="0.05" />
+            </div>
+            <div class="field">
+              <label for="avatarOffsetX">左右 <span id="avatarOffsetXVal">0</span>%</label>
+              <input id="avatarOffsetX" type="range" min="-45" max="45" step="1" />
+            </div>
+            <div class="field">
+              <label for="avatarOffsetY">上下 <span id="avatarOffsetYVal">0</span>%</label>
+              <input id="avatarOffsetY" type="range" min="-45" max="45" step="1" />
+            </div>
+          </div>
+          <button type="button" id="resetAvatarCropBtn" class="text-link">重置裁剪位置</button>
+        </details>
+      </div>
+
+      <!-- 4. Layout, Bubble & Vector Ornaments -->
+      <div class="card control-section">
+        <div class="section-header">
+          <h2>4. 布局、配色与矢量挂件</h2>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="layoutSelect">排版结构</label>
+            <select id="layoutSelect">
+              <option value="bubble-left">左头像 + 右气泡（原版）</option>
+              <option value="bubble-right">左气泡 + 右头像（回复）</option>
+              <option value="dual-chat">左头像 + 双气泡连发</option>
+              <option value="badge-card">大头像 + 底部胶囊牌</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="canvasMode">导出画布比例</label>
+            <select id="canvasMode">
+              <option value="auto">紧凑自适应（原版）</option>
+              <option value="square">1:1 正方形贴纸</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>画布背景</label>
+          <div class="swatch-row" id="bgSwatches">
+            <button type="button" class="swatch-pill" data-bg="wechat-gray">微信灰 #F0F0F2</button>
+            <button type="button" class="swatch-pill" data-bg="transparent">透明底</button>
+            <button type="button" class="swatch-pill" data-bg="white">纯白</button>
+            <button type="button" class="swatch-pill" data-bg="wechat-dark">深夜黑</button>
+            <label class="color-chip" title="自定义画布颜色">
+              <input id="customBgColor" type="color" value="#F0F0F2" />
+              <span>自选</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>气泡配色</label>
+          <div class="swatch-row" id="bubbleSwatches">
+            <button type="button" class="swatch-pill" data-bubble="white">纯白</button>
+            <button type="button" class="swatch-pill" data-bubble="wechat-green">微信绿</button>
+            <button type="button" class="swatch-pill" data-bubble="blush-pink">蜜桃粉</button>
+            <button type="button" class="swatch-pill" data-bubble="sky-blue">冰川蓝</button>
+            <button type="button" class="swatch-pill" data-bubble="dark">暗夜灰</button>
+            <label class="color-chip" title="气泡背景">
+              <input id="customBubbleColor" type="color" value="#FFFFFF" />
+              <span>气泡</span>
+            </label>
+            <label class="color-chip" title="文字颜色">
+              <input id="customTextColor" type="color" value="#191919" />
+              <span>字色</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="fontFamily">字体风格</label>
+            <select id="fontFamily">
+              <option value="system">现代黑体（思源 / 苹方）</option>
+              <option value="yahei">微软雅黑</option>
+              <option value="rounded">可爱圆体</option>
+              <option value="serif">文艺宋体</option>
+              <option value="mono">极客等宽</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fontSize">字号 <span id="fontSizeVal">38</span>px</label>
+            <input id="fontSize" type="range" min="18" max="54" step="1" />
+          </div>
+          <div class="field">
+            <label for="fontWeight">字重</label>
+            <select id="fontWeight">
+              <option value="400">常规 (400)</option>
+              <option value="500">适中 (500)</option>
+              <option value="700">加粗 (700)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="bubbleRadius">气泡圆角 <span id="bubbleRadiusVal">25</span>px</label>
+            <input id="bubbleRadius" type="range" min="6" max="50" step="1" />
+          </div>
+          <div class="field">
+            <label for="bubblePadX">气泡左右留白 <span id="bubblePadXVal">28</span>px</label>
+            <input id="bubblePadX" type="range" min="18" max="64" step="1" />
+          </div>
+          <div class="field">
+            <label for="bubbleScaleX">气泡水平压缩 <span id="bubbleScaleXVal">95</span>%</label>
+            <input id="bubbleScaleX" type="range" min="75" max="115" step="1" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <label class="toggle-item">
+            <input id="bubbleTail" type="checkbox" />
+            <span>聊天气泡小尾巴</span>
+          </label>
+          <label class="toggle-item">
+            <input id="bubbleShadow" type="checkbox" />
+            <span>柔和立体阴影</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label>纯矢量角标挂件</label>
+          <div id="ornamentRow" class="ornament-row">
+            <button type="button" class="ornament-btn" data-orn="none">无</button>
+            <button type="button" class="ornament-btn" data-orn="moon">🌙 弯月</button>
+            <button type="button" class="ornament-btn" data-orn="zzz">💤 Zzz</button>
+            <button type="button" class="ornament-btn" data-orn="sparkle">✨ 闪星</button>
+            <button type="button" class="ornament-btn" data-orn="heart">💖 爱心</button>
+            <button type="button" class="ornament-btn" data-orn="question">❓ 问号</button>
+            <button type="button" class="ornament-btn" data-orn="bang">❗ 感叹</button>
+            <button type="button" class="ornament-btn" data-orn="anger">💢 气气</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Batch Sticker Generator Workspace -->
+  <section id="batchWorkspace" class="batch-workspace hidden" aria-label="批量表情包生成器">
+    <div class="card batch-controls">
+      <div class="batch-input-wrap">
+        <div class="section-header">
+          <h2>批量输入台词（每行生成一张同款 SVG 表情包）</h2>
+          <span class="hint">沿用当前左侧精调的头像、配色、圆角与挂件样式</span>
+        </div>
+        <textarea id="batchLinesInput" rows="4">又这么晚
+还不睡？
+这就去睡
+早点休息
+收到！
+？？
+笑死我了
+允许你先睡
+电量 1%</textarea>
+      </div>
+      <div class="batch-export-actions">
+        <button type="button" id="batchZipSvgBtn" class="primary-btn">📦 打包下载全套 SVG (.zip)</button>
+        <button type="button" id="batchZipPngBtn" class="secondary-btn">📦 打包下载全套 PNG (.zip)</button>
+      </div>
+    </div>
+
+    <div id="batchGrid" class="batch-grid"></div>
+  </section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/default-assets.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/svg-builder.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
